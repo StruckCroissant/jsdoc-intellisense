@@ -1,0 +1,79 @@
+<idea-plugin>
+    <id>com.example.tshover</id>
+    <name>TS Hover - TypeScript-Powered Type Info</name>
+    <vendor>ts-hover-plugin</vendor>
+
+    <description><![CDATA[
+    Provides VSCode-equivalent hover type information for JavaScript and
+    Vue files using JSDoc type annotations, powered by
+    typescript-language-server (the standard LSP wrapper around tsserver).
+
+    <h3>Supported file types</h3>
+    <ul>
+      <li>.js, .mjs, .cjs — JavaScript with JSDoc type annotations</li>
+      <li>.vue — Vue Single File Components</li>
+    </ul>
+
+    <h3>Requirements</h3>
+    <ul>
+      <li>Node.js installed and available on PATH</li>
+      <li>typescript-language-server and TypeScript installed:
+          <code>npm install -D typescript-language-server typescript</code></li>
+      <li>A <code>jsconfig.json</code> or <code>tsconfig.json</code> with
+          <code>"checkJs": true</code> for JSDoc type resolution in .js files</li>
+    </ul>
+    ]]></description>
+
+    <!-- Platform and language support (required for all plugins) -->
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <!-- Register our LSP server support provider -->
+        <platform.lsp.serverSupportProvider
+            implementation="com.example.tshover.TsHoverLspServerSupportProvider"/>
+
+        <!-- Settings page under Tools (project-level for remote dev support) -->
+        <projectConfigurable
+            parentId="tools"
+            instance="com.example.tshover.TsHoverSettingsConfigurable"
+            id="com.example.tshover.settings"
+            displayName="TS Hover"/>
+
+        <!-- Notification group for warnings (missing jsconfig, etc.) -->
+        <notificationGroup id="TS Hover"
+            displayType="BALLOON"
+            isLogByDefault="true"/>
+
+        <!-- Disable built-in JS/TS type hints so our LSP-powered ones take precedence -->
+        <postStartupActivity
+            implementation="com.example.tshover.TsHoverStartupActivity"/>
+
+        <!-- Suppress non-LSP completions (emmet, built-in JS) for our supported files -->
+        <completion.contributor
+            implementationClass="com.example.tshover.TsHoverCompletionContributor"
+            language="JavaScript"
+            order="first"/>
+        <completion.contributor
+            implementationClass="com.example.tshover.TsHoverCompletionContributor"
+            language="Vue"
+            order="first"/>
+
+        <!-- Inlay type hints bridged from LSP textDocument/inlayHint -->
+        <codeInsight.declarativeInlayProvider
+            implementationClass="com.example.tshover.TsHoverInlayHintsProvider"
+            language="JavaScript"
+            providerId="ts.hover.type.hints.js"
+            isEnabledByDefault="true"
+            group="TYPES_GROUP"
+            nameKey="inlay.hints.provider.name"
+            bundle="messages.TsHoverBundle"/>
+        <codeInsight.declarativeInlayProvider
+            implementationClass="com.example.tshover.TsHoverInlayHintsProvider"
+            language="Vue"
+            providerId="ts.hover.type.hints.vue"
+            isEnabledByDefault="true"
+            group="TYPES_GROUP"
+            nameKey="inlay.hints.provider.name"
+            bundle="messages.TsHoverBundle"/>
+    </extensions>
+</idea-plugin>

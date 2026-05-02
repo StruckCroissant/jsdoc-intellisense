@@ -1,0 +1,21 @@
+# IntelliJ / Gradle
+.gradle/
+build/
+out/
+*.iml
+*.ipr
+*.iws
+.idea/
+.intellijPlatform/
+
+# Kotlin
+.kotlin/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Node (E2E test dependencies)
+node_modules/
+package-lock.json
+
