@@ -2,65 +2,24 @@ package com.example.tshover
 
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.diagnostic.Logger
-import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.platform.lsp.api.LspServer
 import com.intellij.platform.lsp.api.LspServerManager
-import org.eclipse.lsp4j.*
+import org.eclipse.lsp4j.InlayHint
+import org.eclipse.lsp4j.InlayHintParams
+import org.eclipse.lsp4j.Position
+import org.eclipse.lsp4j.Range
+import org.eclipse.lsp4j.TextDocumentIdentifier
 
 private val LOG = Logger.getInstance(TsHoverTypeInfoService::class.java)
 
 /**
- * Shared service for obtaining type information from the running LSP server.
- *
- * Both hover tooltips and inlay hints use this service so they always show
- * consistent type data from the same underlying TypeScript analysis.
+ * Service for obtaining inlay hints from the running LSP server.
  */
 @Service(Service.Level.PROJECT)
 class TsHoverTypeInfoService(private val project: Project) {
-
-    /**
-     * Structured type information parsed from LSP hover responses.
-     */
-    data class TypeInfo(
-        val shortType: String,
-        val declaration: String,
-        val expandedType: String?,
-        val jsdocComment: String?,
-        val rawMarkdown: String
-    )
-
-    /**
-     * Get type information at a specific position by sending textDocument/hover.
-     */
-    fun getTypeInfo(file: VirtualFile, document: Document, offset: Int): TypeInfo? {
-        val line = document.getLineNumber(offset)
-        val character = offset - document.getLineStartOffset(line)
-        return getTypeInfoAtPosition(file, line, character)
-    }
-
-    /**
-     * Get type information at a specific LSP position (0-based line/character).
-     */
-    fun getTypeInfoAtPosition(file: VirtualFile, line: Int, character: Int): TypeInfo? {
-        val server = findLspServer(file) ?: return null
-        val docId = safeGetDocumentIdentifier(server, file) ?: return null
-
-        return try {
-            val params = HoverParams(docId, Position(line, character))
-
-            val hover = server.sendRequestSync(5000) { ls ->
-                ls.textDocumentService.hover(params)
-            } ?: return null
-
-            parseHoverResult(hover)
-        } catch (e: Exception) {
-            LOG.debug("TS Hover: hover request failed", e)
-            null
-        }
-    }
 
 
     /**
@@ -85,62 +44,6 @@ class TsHoverTypeInfoService(private val project: Project) {
         }
     }
 
-    /**
-     * Parse the Hover result into structured TypeInfo.
-     *
-     * typescript-language-server returns Markdown like:
-     * ```typescript
-     * const result: Book
-     * ```
-     * *@type* — {ReturnType<typeof getItem<Book>>}
-     */
-    internal fun parseHoverResult(hover: Hover): TypeInfo? {
-        val contents = hover.contents ?: return null
-
-        // contents is Either<List<Either<String, MarkedString>>, MarkupContent>
-        val markdown: String = if (contents.isRight) {
-            // MarkupContent (most common for typescript-language-server)
-            contents.right.value
-        } else {
-            // List<Either<String, MarkedString>> (legacy format)
-            val parts = contents.left ?: return null
-            parts.joinToString("\n\n") { part ->
-                if (part.isLeft) part.left else part.right?.value ?: ""
-            }
-        }
-
-        if (markdown.isBlank()) return null
-
-        // Extract declaration from fenced code block
-        val codeBlockRegex = Regex("```\\w*\\n(.*?)\\n```", RegexOption.DOT_MATCHES_ALL)
-        val codeMatch = codeBlockRegex.find(markdown)
-        val declaration = codeMatch?.groupValues?.get(1)?.trim() ?: markdown.trim()
-
-        // Extract short type from declaration
-        val typeRegex = Regex(":\\s*(.+?)$", RegexOption.MULTILINE)
-        val typeMatch = typeRegex.find(declaration)
-        val shortType = typeMatch?.groupValues?.get(1)?.trim() ?: declaration
-
-        // Extract JSDoc comment (after the code block)
-        val jsdocComment = codeMatch?.let {
-            val afterBlock = markdown.substring(it.range.last + 1).trim()
-            afterBlock.ifBlank { null }
-        }
-
-        val expandedType = if (shortType.startsWith("{") || shortType.contains("\n")) {
-            shortType
-        } else {
-            null
-        }
-
-        return TypeInfo(
-            shortType = shortType,
-            declaration = declaration,
-            expandedType = expandedType,
-            jsdocComment = jsdocComment,
-            rawMarkdown = markdown
-        )
-    }
 
     private fun findLspServer(@Suppress("UNUSED_PARAMETER") file: VirtualFile): LspServer? {
         val manager = LspServerManager.getInstance(project)
